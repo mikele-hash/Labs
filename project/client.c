@@ -57,7 +57,7 @@ int main(int argc,char** argv){
     char line[512];
     while(1){
         out("> ");
-        if(read_line(line,sizeof line)==0) break;   // пустая строка / EOF = выход
+        if(read_line(line,sizeof line)==0) break;  
         char* cmd=strtok(line," ");
         if(!cmd) continue;
         Request q; memset(&q,0,sizeof q);
