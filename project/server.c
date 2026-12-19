@@ -50,7 +50,7 @@ static void handle_req(int idx, Request* q){
         strncpy(m.to,q->to,LOGIN_LEN);
         int t=find_slot(q->to);
         if(t>=0 && w->slots[t].online) deliver(t,&m);
-        else { m.when=time(NULL); add_defer(&m); }   // offline -> доставим при входе
+        else { m.when=time(NULL); add_defer(&m); }  
     }
     else if(q->type==CMD_LATER){
         Message m; strncpy(m.from,s->login,LOGIN_LEN); strncpy(m.text,q->text,TEXT_LEN);
@@ -76,7 +76,6 @@ int main(void){
     out_line("[server] запущен, жду клиентов...");
 
     while(1){
-        // новые входы
         while(sem_trywait(&w->lobby_sem)==0){
             sem_wait(&w->lobby_mutex);
             char login[LOGIN_LEN]; strncpy(login,w->lobby[w->lhead],LOGIN_LEN);
@@ -88,9 +87,9 @@ int main(void){
             Slot* s=&w->slots[idx];
             strncpy(s->login,login,LOGIN_LEN); s->used=1; s->online=1;
             out("[server] вошёл: "); out_line(login);
-            flush_due(login, time(NULL));   // накопленные для него сообщения
+            flush_due(login, time(NULL));  
         }
-        // команды клиентов
+      
         for(int i=0;i<MAX_CLIENTS;i++){
             if(!w->slots[i].used || !w->slots[i].online) continue;
             Request q;
@@ -98,7 +97,7 @@ int main(void){
                 if(ring_pop_req(&w->slots[i].req,&q)) handle_req(i,&q);
             }
         }
-        // таймер отложенных
+
         long now=time(NULL);
         for(int i=0;i<w->defer.count;){
             Message* d=&w->defer.m[i];
