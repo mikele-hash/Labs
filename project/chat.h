@@ -30,8 +30,8 @@ typedef struct { Request r[REQ_CAP]; int head, tail, count; } ReqRing;
 typedef struct {
     char login[LOGIN_LEN];
     int used, online;
-    MsgRing inbox;      // сервер -> клиент
-    ReqRing req;        // клиент -> сервер
+    MsgRing inbox;     
+    ReqRing req;        
     sem_t inbox_sem, req_sem;
 } Slot;
 
@@ -45,7 +45,6 @@ typedef struct {
     sem_t lobby_sem, lobby_mutex;
 } World;
 
-/* ---- маленькие хелперы вывода (без stdio) ---- */
 static void out(const char* s){ write(STDOUT_FILENO, s, strlen(s)); }
 static void out_line(const char* s){ out(s); out("\n"); }
 static void print_long(long v){
