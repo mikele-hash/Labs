@@ -1,15 +1,14 @@
 #include "chat.h"
 #include <stdlib.h>
+#include <signal.h>
 
 static World* w;
+static volatile sig_atomic_t run = 1;
+static void on_sig(int s){ (void)s; run = 0; }
 
 static void ring_push_msg(MsgRing* r, Message* m){
     if(r->count>=INBOX_CAP) return;
     r->m[r->tail]=*m; r->tail=(r->tail+1)%INBOX_CAP; r->count++;
-}
-static int ring_pop_msg(MsgRing* r, Message* m){
-    if(r->count==0) return 0;
-    *m=r->m[r->head]; r->head=(r->head+1)%INBOX_CAP; r->count--; return 1;
 }
 static int ring_pop_req(ReqRing* r, Request* q){
     if(r->count==0) return 0;
@@ -46,15 +45,17 @@ static void flush_due(const char* login, long now){
 static void handle_req(int idx, Request* q){
     Slot* s=&w->slots[idx];
     if(q->type==CMD_SEND){
-        Message m; strncpy(m.from,s->login,LOGIN_LEN); strncpy(m.text,q->text,TEXT_LEN); m.when=0;
-        strncpy(m.to,q->to,LOGIN_LEN);
+        Message m; memset(&m,0,sizeof m);
+        strncpy(m.from,s->login,LOGIN_LEN); strncpy(m.to,q->to,LOGIN_LEN);
+        strncpy(m.text,q->text,TEXT_LEN); m.when=0;
         int t=find_slot(q->to);
         if(t>=0 && w->slots[t].online) deliver(t,&m);
-        else { m.when=time(NULL); add_defer(&m); }  
+        else { m.when=time(NULL); add_defer(&m); }
     }
     else if(q->type==CMD_LATER){
-        Message m; strncpy(m.from,s->login,LOGIN_LEN); strncpy(m.text,q->text,TEXT_LEN);
-        strncpy(m.to,q->to,LOGIN_LEN); m.when=q->when;
+        Message m; memset(&m,0,sizeof m);
+        strncpy(m.from,s->login,LOGIN_LEN); strncpy(m.to,q->to,LOGIN_LEN);
+        strncpy(m.text,q->text,TEXT_LEN); m.when=q->when;
         add_defer(&m);
         out_line("[server] отложенное сообщение принято");
     }
@@ -65,6 +66,9 @@ static void handle_req(int idx, Request* q){
 }
 
 int main(void){
+    signal(SIGINT, on_sig);
+    signal(SIGTERM, on_sig);
+
     int fd=shm_open(WORLD_NAME, O_CREAT|O_RDWR, 0666);
     if(fd==-1){ out_line("shm_open failed"); return 1; }
     ftruncate(fd, sizeof(World));
@@ -73,9 +77,10 @@ int main(void){
     memset(w,0,sizeof(World));
     for(int i=0;i<MAX_CLIENTS;i++){ sem_init(&w->slots[i].inbox_sem,1,0); sem_init(&w->slots[i].req_sem,1,0); }
     sem_init(&w->lobby_sem,1,0); sem_init(&w->lobby_mutex,1,1);
-    out_line("[server] запущен, жду клиентов...");
+    out_line("[server] запущен, жду клиентов... (Ctrl+C — выход)");
 
-    while(1){
+    while(run){
+
         while(sem_trywait(&w->lobby_sem)==0){
             sem_wait(&w->lobby_mutex);
             char login[LOGIN_LEN]; strncpy(login,w->lobby[w->lhead],LOGIN_LEN);
@@ -87,9 +92,9 @@ int main(void){
             Slot* s=&w->slots[idx];
             strncpy(s->login,login,LOGIN_LEN); s->used=1; s->online=1;
             out("[server] вошёл: "); out_line(login);
-            flush_due(login, time(NULL));  
+            flush_due(login, time(NULL));
         }
-      
+
         for(int i=0;i<MAX_CLIENTS;i++){
             if(!w->slots[i].used || !w->slots[i].online) continue;
             Request q;
@@ -110,5 +115,10 @@ int main(void){
         }
         usleep(10000);
     }
+
+    munmap(w, sizeof(World));
+    close(fd);
+    shm_unlink(WORLD_NAME);
+    out_line("[server] остановлен, память освобождена");
     return 0;
 }
